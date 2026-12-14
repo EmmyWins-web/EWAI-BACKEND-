@@ -34,7 +34,6 @@ app.post('/generate-fal', async (req, res) => {
       const status = await fetch(`https://queue.fal.run/fal-ai/wan/v2.2-t2v/text-to-video/requests/${requestId}/status`, {
         headers: { 'Authorization': `Key ${FAL_KEY}` }
       }).then(r => r.json());
-
       if (status.status === "COMPLETED") {
         const result = await fetch(`https://queue.fal.run/fal-ai/wan/v2.2-t2v/text-to-video/requests/${requestId}`, {
           headers: { 'Authorization': `Key ${FAL_KEY}` }
@@ -49,22 +48,50 @@ app.post('/generate-fal', async (req, res) => {
   }
 });
 
+// HF FREE - Smaller model that has a chance on free tier
 app.post('/generate-hf', async (req, res) => {
   try {
     const { prompt } = req.body;
-    const response = await fetch('https://router.huggingface.co/hf-inference/models/Wan-AI/Wan2.2-T2V-A14B', {
+    console.log('HF request:', prompt);
+
+    const response = await fetch('https://router.huggingface.co/hf-inference/models/THUDM/CogVideoX-2b', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${HF_KEY}`,
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'x-wait-for-model': 'true'
       },
-      body: JSON.stringify({ inputs: prompt })
+      body: JSON.stringify({
+        inputs: prompt,
+        parameters: {
+          duration: 3
+        }
+      })
     });
+
+    console.log('HF status:', response.status);
+    console.log('HF content-type:', response.headers.get('content-type'));
+
     if (!response.ok) {
-      return res.json({ success: false, error: 'HF model loading or no provider. Try Fal.' });
+      const errText = await response.text();
+      console.log('HF error:', errText);
+      return res.json({ success: false, error: 'HF busy / no provider. Try again in 2 mins or top up Fal.' });
     }
-    res.json({ success: true, message: 'HF video generated - check logs' });
+
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('video')) {
+      const buffer = await response.buffer();
+      const base64 = buffer.toString('base64');
+      const videoUrl = `data:video/mp4;base64,${base64}`;
+      return res.json({ success: true, videoUrl });
+    }
+
+    const text = await response.text();
+    console.log('HF text response:', text);
+    return res.json({ success: false, error: 'HF returned no video: ' + text.slice(0, 200) });
+
   } catch (e) {
+    console.log('HF exception:', e);
     res.json({ success: false, error: e.message });
   }
 });
