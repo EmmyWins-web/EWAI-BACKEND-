@@ -79,5 +79,7 @@ app.post('/generate-hf', async (req, res) => {
                 res.json({ success: false, error: e.message });
         }
 });
-
+app.get('/', (req, res) => {
+  res.send('EWAI Backend Running ✅');
+});
 app.listen(3000, () => console.log('EWAI Backend running on port 3000'));
